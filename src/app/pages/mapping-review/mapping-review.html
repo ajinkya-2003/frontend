@@ -1,0 +1,103 @@
+<div style="max-width:1000px;margin:0 auto">
+
+  <!-- Entity tabs -->
+  <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem">
+    <button *ngFor="let e of entities"
+            (click)="select(e)"
+            [style.background]="current===e ? '#eef2ff' : '#fff'"
+            [style.borderColor]="current===e ? '#4f46e5' : '#d1d5db'"
+            [style.color]="current===e ? '#4f46e5' : '#374151'"
+            [style.fontWeight]="current===e ? '600' : '400'"
+            style="padding:.45rem 1rem;border:1px solid;border-radius:6px;cursor:pointer;font-size:.88rem;display:flex;align-items:center;gap:.35rem">
+      {{ e }}
+      <span style="font-size:.72rem;padding:.1rem .4rem;border-radius:10px"
+            [style.background]="isOk(e) ? '#dcfce7' : '#f3f4f6'"
+            [style.color]="isOk(e) ? '#166534' : '#6b7280'">
+        {{ isOk(e) ? '✓' : '…' }}
+      </span>
+    </button>
+  </div>
+
+  <!-- Error -->
+  <div class="err-bar" *ngIf="error">{{ error }}</div>
+
+  <!-- Entity panel -->
+  <div class="card" *ngIf="current">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+      <h3 style="margin:0;text-transform:capitalize">{{ current }} field mappings</h3>
+      <button class="btn-sec" (click)="rePropose()" [disabled]="loading">🔄 Re-propose with AI</button>
+    </div>
+
+    <div class="loading" *ngIf="loading">⏳ Gemini is analysing your ERP sample data…</div>
+
+    <div *ngIf="!loading && rows.length">
+      <!-- Table header -->
+      <div style="display:grid;grid-template-columns:180px 20px 1fr 80px 1fr 30px;
+                  gap:.4rem;font-weight:600;font-size:.78rem;color:#6b7280;
+                  padding:.4rem .5rem;border-bottom:1px solid #e5e7eb">
+        <span>ERP field</span><span></span><span>OSP field</span>
+        <span>Confidence</span><span>Notes</span><span>✓</span>
+      </div>
+      <app-mapping-row
+        *ngFor="let r of rows; let i=index"
+        [row]="r" [fields]="ospFields"
+        (rowChange)="update(i,$event)">
+      </app-mapping-row>
+    </div>
+
+    <!-- Buyers: ship-to rollup -->
+    <div *ngIf="current==='buyers'" style="margin-top:1rem">
+      <hr style="border:none;border-top:1px solid #e5e7eb;margin:.75rem 0"/>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.4rem">
+        <strong style="font-size:.93rem">Customer Ship-To Rollup</strong>
+        <input type="checkbox" [(ngModel)]="rollup" />
+      </div>
+      <p class="hint" *ngIf="rollup">
+        One OSP buyer per ShipTo address (SAP B1 style). Select the address array field:
+      </p>
+      <select *ngIf="rollup" [(ngModel)]="rollupField" class="inp-sm">
+        <option value="">— select addresses array field —</option>
+        <option *ngFor="let f of erpFields" [value]="f">{{ f }}</option>
+      </select>
+    </div>
+
+    <!-- Order lines: zero qty handling -->
+    <div *ngIf="current==='order_lines'" style="margin-top:1rem">
+      <hr style="border:none;border-top:1px solid #e5e7eb;margin:.75rem 0"/>
+      <strong style="font-size:.88rem;display:block;margin-bottom:.45rem">
+        Zero / deleted line handling
+      </strong>
+      <div class="radio-h">
+        <label class="radio-opt">
+          <input type="radio" [(ngModel)]="zeroQty" value="close_via_patch"/>
+          <span>Close via PATCH (SAP)</span>
+        </label>
+        <label class="radio-opt">
+          <input type="radio" [(ngModel)]="zeroQty" value="omit"/>
+          <span>Omit from payload</span>
+        </label>
+        <label class="radio-opt">
+          <input type="radio" [(ngModel)]="zeroQty" value="delete"/>
+          <span>DELETE request (BC)</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Confirm button -->
+    <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid #e5e7eb">
+      <button class="btn" (click)="confirm()" [disabled]="saving">
+        {{ saving ? '⏳ Saving…' : '✅ Confirm ' + current + ' mappings' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- All confirmed -->
+  <div *ngIf="allOk" style="text-align:center;margin-top:2rem">
+    <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;
+                padding:1rem;color:#166534;font-weight:500;margin-bottom:1rem">
+      ✅ All entity mappings confirmed! Ready to generate Ruby integration files.
+    </div>
+    <button class="btn lg" (click)="go()">Generate Integration Files →</button>
+  </div>
+
+</div>

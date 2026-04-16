@@ -1,0 +1,184 @@
+<div style="max-width:1100px;margin:0 auto">
+
+  <!-- Top toolbar -->
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+
+    <!-- Tab switcher -->
+    <div style="display:flex">
+      <button (click)="activeTab='code'" class="btn-sec"
+              [style.background]="activeTab==='code'?'#eef2ff':'#fff'"
+              [style.color]="activeTab==='code'?'#4f46e5':'#374151'"
+              [style.borderRadius]="'6px 0 0 6px'">
+        📁 Generated Files
+      </button>
+      <button (click)="activeTab='test'" class="btn-sec"
+              [style.background]="activeTab==='test'?'#eef2ff':'#fff'"
+              [style.color]="activeTab==='test'?'#4f46e5':'#374151'"
+              [style.borderRadius]="'0 6px 6px 0'"
+              [style.marginLeft]="'-1px'">
+        🧪 Live Test
+      </button>
+    </div>
+
+    <!-- Right actions — only shown when files exist -->
+    <div *ngIf="names.length" style="display:flex;gap:.5rem;align-items:center">
+      <button class="btn-sec" (click)="copyAll()">📋 Copy All</button>
+      <a [href]="dlUrl" target="_blank" class="btn">⬇ Download ZIP</a>
+    </div>
+  </div>
+
+  <!-- Error bar -->
+  <div class="err-bar" *ngIf="error">{{ error }}</div>
+
+  <!-- ── Generate prompt ─────────────────────────────── -->
+  <div *ngIf="!names.length && !generating" style="text-align:center;padding:4rem 2rem">
+    <p style="font-size:1rem;color:#374151;margin-bottom:1.5rem">
+      Click to generate all 21 Ruby integration files (providers + trigger_service + YAML config).
+    </p>
+    <button class="btn lg" (click)="generate()">🚀 Generate All Files</button>
+  </div>
+
+  <!-- ── Generating spinner ──────────────────────────── -->
+  <div *ngIf="generating" style="text-align:center;padding:4rem 2rem">
+    <div class="spinner"></div>
+    <p style="font-weight:600;font-size:1rem">{{ genMsg }}</p>
+    <p class="hint">Gemini is writing each file — about 60–90 seconds total.</p>
+  </div>
+
+  <!-- ══ CODE TAB ══════════════════════════════════════ -->
+  <div *ngIf="names.length && activeTab==='code'"
+       style="display:grid;grid-template-columns:240px 1fr;border:1px solid #e5e7eb;
+              border-radius:8px;overflow:hidden;min-height:520px">
+
+    <!-- File tree -->
+    <div style="background:#f9fafb;padding:.6rem;border-right:1px solid #e5e7eb;overflow-y:auto">
+      <ng-container *ngFor="let sec of sections()">
+        <div style="font-size:.72rem;font-weight:700;color:#6b7280;text-transform:uppercase;padding:.5rem .3rem .2rem">
+          {{ sec.l }}
+        </div>
+        <div *ngFor="let f of sec.fs"
+             (click)="select(f)"
+             [style.background]="selected===f ? '#eef2ff' : 'transparent'"
+             [style.color]="selected===f ? '#4f46e5' : '#374151'"
+             [style.fontWeight]="selected===f ? '600' : '400'"
+             style="padding:.32rem .5rem;border-radius:4px;cursor:pointer;
+                    font-size:.8rem;font-family:monospace;
+                    white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+          {{ fname(f) }}
+        </div>
+      </ng-container>
+    </div>
+
+    <!-- Code viewer -->
+    <div style="display:flex;flex-direction:column;overflow:hidden">
+      <div *ngIf="selected"
+           style="display:flex;justify-content:space-between;align-items:center;
+                  padding:.45rem .75rem;background:#1e1e2e;color:#a6adc8;
+                  font-size:.78rem;font-family:monospace">
+        <span style="color:#cdd6f4">{{ selected }}</span>
+        <div>
+          <button (click)="copyFile()"
+                  style="background:transparent;border:none;color:#a6adc8;cursor:pointer;font-size:.95rem;padding:0 .3rem"
+                  title="Copy file">📋</button>
+          <button (click)="regen()" [disabled]="loading"
+                  style="background:transparent;border:none;color:#a6adc8;cursor:pointer;font-size:.95rem;padding:0 .3rem"
+                  title="Regenerate with AI">🔄</button>
+        </div>
+      </div>
+      <pre *ngIf="selected"
+           style="background:#1e1e2e;color:#cdd6f4;margin:0;padding:.8rem;
+                  overflow:auto;font-size:.77rem;line-height:1.55;
+                  font-family:'JetBrains Mono',monospace;flex:1">
+<code>{{ files[selected] }}</code></pre>
+    </div>
+  </div>
+
+  <!-- ══ TEST TAB ══════════════════════════════════════ -->
+  <div *ngIf="activeTab==='test'"
+       style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-top:.5rem">
+
+    <!-- Left: trigger -->
+    <div class="card">
+      <h4 style="margin:0 0 .5rem;font-size:.95rem">Simulate Integration</h4>
+      <p class="hint">
+        Gemini will simulate <code>deserialize()</code> and <code>serialize()</code>
+        using the probe sample data. No real ERP call is made.
+      </p>
+      <button class="btn" (click)="runTest()"
+              [disabled]="testing || !names.length">
+        {{ testing ? '⏳ Running…' : '▶ Run Simulation Test' }}
+      </button>
+      <p class="hint" *ngIf="!names.length" style="margin-top:.5rem">
+        Generate files first.
+      </p>
+    </div>
+
+    <!-- Right: results -->
+    <div class="card" *ngIf="testResult; else testPlaceholder">
+
+      <!-- Status badge -->
+      <div style="display:inline-block;padding:.35rem 1rem;border-radius:6px;
+                  font-weight:700;font-size:.95rem;margin-bottom:.75rem"
+           [style.background]="testResult.overall_status==='pass'?'#dcfce7':testResult.overall_status==='warn'?'#fef9c3':'#fee2e2'"
+           [style.color]="testResult.overall_status==='pass'?'#166534':testResult.overall_status==='warn'?'#854d0e':'#991b1b'">
+        {{ testResult.overall_status==='pass' ? '✅ ALL PASS'
+         : testResult.overall_status==='warn' ? '⚠️ WARNINGS'
+         : '❌ ISSUES FOUND' }}
+      </div>
+
+      <!-- Issues list -->
+      <div *ngIf="testResult.issues?.length" style="margin-bottom:1rem">
+        <strong style="font-size:.88rem;display:block;margin-bottom:.3rem">
+          Issues ({{ testResult.issues.length }})
+        </strong>
+        <div *ngFor="let iss of testResult.issues"
+             style="display:grid;grid-template-columns:65px 110px 1fr;gap:.4rem;
+                    font-size:.8rem;padding:.3rem;border-bottom:1px solid #f3f4f6">
+          <span style="font-weight:700"
+                [style.color]="iss.severity==='error'?'#991b1b':'#854d0e'">
+            {{ iss.severity }}
+          </span>
+          <code style="color:#4f46e5">{{ iss.file }}</code>
+          <span style="color:#374151">{{ iss.message }}</span>
+        </div>
+      </div>
+
+      <!-- buyer.rb result -->
+      <div *ngIf="testResult.buyer_deserialize_result">
+        <strong style="font-size:.85rem;display:block;margin:.5rem 0 .25rem">
+          buyer.rb deserialize() →
+        </strong>
+        <pre style="background:#1e1e2e;color:#cdd6f4;padding:.6rem;border-radius:6px;
+                    font-size:.76rem;overflow:auto;max-height:160px;margin:0">{{ testResult.buyer_deserialize_result | json }}</pre>
+      </div>
+
+      <!-- order.rb result -->
+      <div *ngIf="testResult.order_serialize_result" style="margin-top:.6rem">
+        <strong style="font-size:.85rem;display:block;margin-bottom:.25rem">
+          order.rb serialize() →
+        </strong>
+        <pre style="background:#1e1e2e;color:#cdd6f4;padding:.6rem;border-radius:6px;
+                    font-size:.76rem;overflow:auto;max-height:160px;margin:0">{{ testResult.order_serialize_result | json }}</pre>
+      </div>
+
+      <!-- transaction.rb result -->
+      <div *ngIf="testResult.transaction_serialize_result" style="margin-top:.6rem">
+        <strong style="font-size:.85rem;display:block;margin-bottom:.25rem">
+          transaction.rb serialize() →
+        </strong>
+        <pre style="background:#1e1e2e;color:#cdd6f4;padding:.6rem;border-radius:6px;
+                    font-size:.76rem;overflow:auto;max-height:160px;margin:0">{{ testResult.transaction_serialize_result | json }}</pre>
+      </div>
+    </div>
+
+    <!-- Placeholder before first test -->
+    <ng-template #testPlaceholder>
+      <div class="card" style="text-align:center;color:#6b7280;padding:2.5rem">
+        <p style="font-size:1.5rem;margin:0 0 .5rem">🧪</p>
+        <p style="margin:0">Run a simulation to see what each method would produce,
+          and catch field mismatches before deploying.</p>
+      </div>
+    </ng-template>
+
+  </div>
+</div>
